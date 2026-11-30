@@ -1,0 +1,6 @@
+{
+  "name": "QAMQOR AI",
+  "description": "Smart Campus & Civic Problem Intelligence — platform for registering, mapping, deduplicating, and tracking campus issues.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
