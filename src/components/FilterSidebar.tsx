@@ -1,15 +1,18 @@
-import {RotateCcw, Search} from 'lucide-react';
+import {PanelLeftClose, PanelLeftOpen, RotateCcw, Search} from 'lucide-react';
+import {useState} from 'react';
+import {formatDateRu} from '../lib/geo.ts';
+import {getCategoryLabel, getStatusLabel, t} from '../lib/i18n.ts';
+import type {DataSourceMode} from '../lib/problemsApi.ts';
 import {
   PROBLEM_CATEGORIES,
   PROBLEM_STATUSES,
+  type AppLanguage,
   type Problem,
   type ProblemCategory,
   type ProblemFilters,
   type ProblemStatus,
 } from '../shared/types.ts';
-import type {DataSourceMode} from '../lib/problemsApi.ts';
-import {formatDateRu} from '../lib/geo.ts';
-import {CATEGORY_SHORT_LABEL, CategoryIcon} from './CategoryMeta.tsx';
+import {CategoryIcon} from './CategoryMeta.tsx';
 import {StatusBadge} from './StatusBadge.tsx';
 
 interface FilterSidebarProps {
@@ -24,6 +27,7 @@ interface FilterSidebarProps {
   error: string | null;
   onRetry: () => void;
   dataSource: DataSourceMode;
+  lang?: AppLanguage;
 }
 
 export function FilterSidebar({
@@ -38,37 +42,79 @@ export function FilterSidebar({
   error,
   onRetry,
   dataSource,
+  lang = 'ru',
 }: FilterSidebarProps) {
+  const [collapsed, setCollapsed] = useState(false);
+  const strings = t(lang);
+
   const hasActiveFilters =
     filters.search.trim() !== '' ||
     filters.category !== 'all' ||
-    filters.status !== 'all';
+    filters.status !== 'all' ||
+    (filters.period && filters.period !== 'all');
 
   const countByCategory = (category: ProblemCategory) =>
     problems.filter((p) => p.category === category).length;
+
+  if (collapsed) {
+    return (
+      <div className="hidden lg:flex flex-col items-center w-12 shrink-0 border-r border-slate-200 bg-white py-3 gap-3">
+        <button
+          type="button"
+          onClick={() => setCollapsed(false)}
+          aria-label={lang === 'en' ? 'Expand sidebar' : 'Развернуть панель фильтров'}
+          title={lang === 'en' ? 'Expand sidebar' : 'Развернуть панель'}
+          className="w-9 h-9 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 inline-flex items-center justify-center cursor-pointer"
+        >
+          <PanelLeftOpen className="w-4 h-4" aria-hidden="true" />
+        </button>
+        <span className="text-[11px] font-mono tabular-nums text-slate-500 [writing-mode:vertical-rl] rotate-180">
+          {filteredProblems.length} {strings.problemsCountShort}
+        </span>
+      </div>
+    );
+  }
 
   return (
     <aside className="hidden lg:flex flex-col w-[340px] xl:w-[368px] shrink-0 border-r border-slate-200 h-full bg-white overflow-hidden">
       <div className="p-4 border-b border-slate-200 space-y-3 shrink-0">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-slate-900">
-            Обращения на кампусе
-          </h2>
-          {hasActiveFilters && (
+          <div className="flex items-baseline gap-2 min-w-0">
+            <h2 className="text-sm font-semibold text-slate-900 truncate">
+              {lang === 'en' ? 'Campus Issues' : 'Обращения'}
+            </h2>
+            <span className="text-xs font-mono tabular-nums text-slate-400">
+              {filteredProblems.length}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={onResetFilters}
+                className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:text-blue-800 cursor-pointer whitespace-nowrap px-1.5 py-1 rounded"
+              >
+                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{strings.resetFilters}</span>
+              </button>
+            )}
             <button
               type="button"
-              onClick={onResetFilters}
-              className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:text-blue-800 cursor-pointer whitespace-nowrap"
+              onClick={() => setCollapsed(true)}
+              aria-label={lang === 'en' ? 'Collapse sidebar' : 'Свернуть панель фильтров'}
+              title={lang === 'en' ? 'Collapse sidebar' : 'Свернуть панель'}
+              className="w-7 h-7 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 inline-flex items-center justify-center cursor-pointer"
             >
-              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Сбросить</span>
+              <PanelLeftClose className="w-4 h-4" aria-hidden="true" />
             </button>
-          )}
+          </div>
         </div>
 
         {dataSource === 'demo' && (
           <div className="px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600">
-            Показаны локальные демо-данные (API не подключён).
+            {lang === 'en'
+              ? 'Showing local preview data.'
+              : 'Показаны локальные демо-данные (API не подключён).'}
           </div>
         )}
 
@@ -83,8 +129,8 @@ export function FilterSidebar({
             onChange={(e) =>
               onChangeFilters({...filters, search: e.target.value})
             }
-            placeholder="Поиск проблемы на кампусе..."
-            aria-label="Поиск проблемы"
+            placeholder={strings.searchPlaceholder}
+            aria-label={lang === 'en' ? 'Search issues' : 'Поиск проблемы'}
             className="w-full h-10 pl-9 pr-3 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-700/15"
           />
         </div>
@@ -92,7 +138,7 @@ export function FilterSidebar({
         <div className="grid grid-cols-2 gap-2">
           <div>
             <label htmlFor="desktop-filter-category" className="sr-only">
-              Категория
+              {lang === 'en' ? 'Category' : 'Категория'}
             </label>
             <select
               id="desktop-filter-category"
@@ -105,10 +151,12 @@ export function FilterSidebar({
               }
               className="w-full h-9 px-2.5 text-xs bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-700/15"
             >
-              <option value="all">Все категории ({problems.length})</option>
+              <option value="all">
+                {strings.allCategories} ({problems.length})
+              </option>
               {PROBLEM_CATEGORIES.map((category) => (
                 <option key={category} value={category}>
-                  {CATEGORY_SHORT_LABEL[category]} ({countByCategory(category)})
+                  {getCategoryLabel(category, lang)} ({countByCategory(category)})
                 </option>
               ))}
             </select>
@@ -116,7 +164,7 @@ export function FilterSidebar({
 
           <div>
             <label htmlFor="desktop-filter-status" className="sr-only">
-              Статус
+              {lang === 'en' ? 'Status' : 'Статус'}
             </label>
             <select
               id="desktop-filter-status"
@@ -129,10 +177,10 @@ export function FilterSidebar({
               }
               className="w-full h-9 px-2.5 text-xs bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-700/15"
             >
-              <option value="all">Все статусы</option>
+              <option value="all">{strings.allStatuses}</option>
               {PROBLEM_STATUSES.map((status) => (
                 <option key={status} value={status}>
-                  {status}
+                  {getStatusLabel(status, lang)}
                 </option>
               ))}
             </select>
@@ -162,19 +210,29 @@ export function FilterSidebar({
                 onClick={onRetry}
                 className="px-3 py-1.5 rounded-md bg-white border border-red-300 font-medium text-red-800 hover:bg-red-100 cursor-pointer"
               >
-                Повторить запрос
+                {lang === 'en' ? 'Retry' : 'Повторить запрос'}
               </button>
             </div>
           </div>
         ) : filteredProblems.length === 0 ? (
           <div className="p-6 text-center space-y-3">
             <p className="text-sm font-medium text-slate-800">
-              {problems.length === 0 ? 'Обращений пока нет' : 'Проблемы не найдены'}
+              {problems.length === 0
+                ? lang === 'en'
+                  ? 'No issues yet'
+                  : 'Обращений пока нет'
+                : lang === 'en'
+                  ? 'No matching issues'
+                  : 'Проблемы не найдены'}
             </p>
             <p className="text-xs text-slate-500">
               {problems.length === 0
-                ? 'Создайте первое обращение, чтобы отметить проблему на карте кампуса.'
-                : 'Измените параметры поиска или сбросьте активные фильтры.'}
+                ? lang === 'en'
+                  ? 'Submit the first report to mark an issue on the map.'
+                  : 'Создайте первое обращение, чтобы отметить проблему на карте кампуса.'
+                : lang === 'en'
+                  ? 'Try adjusting search keywords or clearing filters.'
+                  : 'Измените параметры поиска или сбросьте активные фильтры.'}
             </p>
             {hasActiveFilters && (
               <button
@@ -182,15 +240,12 @@ export function FilterSidebar({
                 onClick={onResetFilters}
                 className="px-3 py-2 text-xs font-medium rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100 cursor-pointer"
               >
-                Сбросить фильтры
+                {strings.resetFilters}
               </button>
             )}
           </div>
         ) : (
           <div className="divide-y divide-slate-200">
-            <div className="px-4 py-2 bg-slate-50 text-xs text-slate-500 font-mono tabular-nums">
-              Найдено: {filteredProblems.length}
-            </div>
             {filteredProblems.map((problem) => {
               const isSelected = selectedProblemId === problem.id;
               return (
@@ -211,15 +266,25 @@ export function FilterSidebar({
                         category={problem.category}
                         className="w-3.5 h-3.5 text-slate-500"
                       />
-                      <span>{CATEGORY_SHORT_LABEL[problem.category]}</span>
+                      <span>{getCategoryLabel(problem.category, lang)}</span>
                     </span>
                     <span aria-hidden="true">·</span>
-                    <StatusBadge status={problem.status} />
+                    <StatusBadge status={problem.status} lang={lang} />
                   </div>
-                  <div className="mt-1 flex items-center gap-2 text-xs text-slate-500 font-mono tabular-nums">
+                  <div className="mt-1.5 flex items-center flex-wrap gap-x-2 gap-y-1 text-xs text-slate-500 font-mono tabular-nums">
                     <span>{formatDateRu(problem.created_at)}</span>
                     <span aria-hidden="true">·</span>
-                    <span>Обращений: {problem.report_count}</span>
+                    <span>
+                      {problem.report_count} {strings.problemsCountShort}
+                    </span>
+                    {problem.priority_level === 'high' && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-sans font-medium text-red-700">
+                          {lang === 'en' ? 'High priority' : 'Высокий приоритет'}
+                        </span>
+                      </>
+                    )}
                   </div>
                 </button>
               );

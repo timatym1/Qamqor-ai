@@ -6,6 +6,7 @@ import {fileURLToPath} from 'node:url';
 import {serverConfig} from './server/config.ts';
 import {getDb, initDb} from './server/db.ts';
 import {createAdminRouter} from './server/routes/admin.ts';
+import {createDemoRouter} from './server/routes/demo.ts';
 import {createPublicRouter} from './server/routes/public.ts';
 import type {PublicCampusConfig} from './src/shared/types.ts';
 
@@ -23,7 +24,7 @@ export function createApp(dbPath?: string) {
   app.get('/api/health', (_req, res) => {
     const db = getDb();
     const row = db
-      .prepare('SELECT COUNT(*) AS problemCount FROM problems')
+      .prepare('SELECT COUNT(*) AS problemCount FROM problems WHERE is_demo = 0')
       .get() as {problemCount: number};
 
     res.json({
@@ -33,6 +34,7 @@ export function createApp(dbPath?: string) {
       problemCount: row.problemCount,
       problemsApiReady: true,
       aiConfigured: Boolean(serverConfig.geminiApiKey),
+      demoModeEnabled: serverConfig.demoModeEnabled,
     });
   });
 
@@ -45,10 +47,12 @@ export function createApp(dbPath?: string) {
       radiusMeters: serverConfig.campus.radiusMeters,
       tileUrl: serverConfig.campus.tileUrl,
       maxUploadMb: serverConfig.maxUploadMb,
+      demoModeEnabled: serverConfig.demoModeEnabled,
     };
     res.json(payload);
   });
 
+  app.use('/api/demo', createDemoRouter());
   app.use('/api', createPublicRouter());
   app.use('/api/admin', createAdminRouter());
 

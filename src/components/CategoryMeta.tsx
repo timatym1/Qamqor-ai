@@ -1,12 +1,19 @@
 import {
+  AlertTriangle,
   CircleHelp,
   Construction,
+  Flag,
   Lightbulb,
+  Minus,
   ShieldAlert,
   Trash2,
   type LucideIcon,
 } from 'lucide-react';
-import type {ProblemCategory, ProblemStatus} from '../shared/types.ts';
+import type {
+  PriorityLevel,
+  ProblemCategory,
+  ProblemStatus,
+} from '../shared/types.ts';
 
 export const CATEGORY_ICON_MAP: Record<ProblemCategory, LucideIcon> = {
   'Инфраструктура': Construction,
@@ -22,6 +29,14 @@ export const CATEGORY_SHORT_LABEL: Record<ProblemCategory, string> = {
   'Чистота / мусор': 'Чистота / мусор',
   'Безопасность общественной среды': 'Безопасность',
   'Другое': 'Другое',
+};
+
+export const CATEGORY_BAR_COLORS: Record<ProblemCategory, string> = {
+  'Инфраструктура': '#1D4ED8',
+  'Освещение': '#D97706',
+  'Чистота / мусор': '#0F766E',
+  'Безопасность общественной среды': '#B91C1C',
+  'Другое': '#475569',
 };
 
 // Static SVG path strings for Leaflet divIcon markers (never interpolate user data)
@@ -88,6 +103,34 @@ export const STATUS_META: Record<ProblemStatus, StatusStyle> = {
     markerBg: '#B91C1C',
     markerRing: 'rgba(185, 28, 28, 0.25)',
     isUnverified: false,
+  },
+};
+
+export interface PriorityStyle {
+  labelRu: string;
+  labelEn: string;
+  textClass: string;
+  icon: LucideIcon;
+}
+
+export const PRIORITY_META: Record<PriorityLevel, PriorityStyle> = {
+  high: {
+    labelRu: 'Высокий приоритет',
+    labelEn: 'High priority',
+    textClass: 'text-red-700',
+    icon: AlertTriangle,
+  },
+  medium: {
+    labelRu: 'Средний приоритет',
+    labelEn: 'Medium priority',
+    textClass: 'text-amber-800',
+    icon: Flag,
+  },
+  low: {
+    labelRu: 'Низкий приоритет',
+    labelEn: 'Low priority',
+    textClass: 'text-slate-600',
+    icon: Minus,
   },
 };
 

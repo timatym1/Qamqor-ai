@@ -1,34 +1,37 @@
-import {LayoutList, Map, ShieldCheck} from 'lucide-react';
-import type {AppView} from '../shared/types.ts';
+import {LayoutList, Map, User} from 'lucide-react';
+import {t} from '../lib/i18n.ts';
+import type {AppLanguage, AppView} from '../shared/types.ts';
 
 interface MobileBottomNavProps {
   activeView: AppView;
   onChangeView: (view: AppView) => void;
-  problemsCount: number;
+  lang?: AppLanguage;
 }
-
-const TAB_ITEMS: {
-  id: AppView;
-  label: string;
-  icon: typeof Map;
-}[] = [
-  {id: 'map', label: 'Карта', icon: Map},
-  {id: 'list', label: 'Список', icon: LayoutList},
-  {id: 'admin', label: 'Модерация', icon: ShieldCheck},
-];
 
 export function MobileBottomNav({
   activeView,
   onChangeView,
-  problemsCount,
+  lang = 'ru',
 }: MobileBottomNavProps) {
+  const strings = t(lang);
+
+  const tabItems: {
+    id: AppView;
+    label: string;
+    icon: typeof Map;
+  }[] = [
+    {id: 'map', label: strings.navMap, icon: Map},
+    {id: 'problems', label: strings.navProblems, icon: LayoutList},
+    {id: 'profile', label: strings.navProfile, icon: User},
+  ];
+
   return (
     <nav
       aria-label="Мобильная навигация"
       className="md:hidden fixed inset-x-0 bottom-0 z-[520] bg-white/95 backdrop-blur-sm border-t border-slate-200 pb-safe"
     >
       <div className="h-14 px-2 grid grid-cols-3 items-stretch">
-        {TAB_ITEMS.map((item) => {
+        {tabItems.map((item) => {
           const Icon = item.icon;
           const isActive = activeView === item.id;
           return (
@@ -51,9 +54,7 @@ export function MobileBottomNav({
               )}
               <Icon className="w-[19px] h-[19px] shrink-0" aria-hidden="true" />
               <span className="text-[11px] leading-none whitespace-nowrap">
-                {item.id === 'list' && problemsCount > 0
-                  ? `Список (${problemsCount})`
-                  : item.label}
+                {item.label}
               </span>
             </button>
           );

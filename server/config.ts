@@ -51,7 +51,18 @@ const sessionSecretFromEnv = process.env.ADMIN_SESSION_SECRET?.trim();
 export const serverConfig = {
   // AI Studio dev preview proxy expects port 3000
   port: 3000,
-  nodeEnv: process.env.NODE_ENV ?? 'development',
+  get nodeEnv(): string {
+    return process.env.NODE_ENV ?? 'development';
+  },
+  get demoModeEnabled(): boolean {
+    if (process.env.ENABLE_DEMO_MODE === 'true') {
+      return true;
+    }
+    if (process.env.ENABLE_DEMO_MODE === 'false') {
+      return false;
+    }
+    return (process.env.NODE_ENV ?? 'development') !== 'production';
+  },
   databasePath: resolveSafePath(process.env.DATABASE_PATH, './data/qamqor.db'),
   uploadDir: resolveSafePath(process.env.UPLOAD_DIR, './uploads'),
   maxUploadMb: parseBoundedNumber(process.env.MAX_UPLOAD_MB, 5, 1, 20),
@@ -78,4 +89,4 @@ export const serverConfig = {
       'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
     ),
   },
-} as const;
+};

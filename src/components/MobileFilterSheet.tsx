@@ -1,12 +1,15 @@
 import {RotateCcw, X} from 'lucide-react';
 import {Drawer} from 'vaul';
+import {getCategoryLabel, getStatusLabel, t} from '../lib/i18n.ts';
 import {
   PROBLEM_CATEGORIES,
   PROBLEM_STATUSES,
+  type AppLanguage,
+  type InsightsPeriod,
   type Problem,
   type ProblemFilters,
 } from '../shared/types.ts';
-import {CATEGORY_SHORT_LABEL, CategoryIcon, STATUS_META} from './CategoryMeta.tsx';
+import {CategoryIcon, STATUS_META} from './CategoryMeta.tsx';
 
 interface MobileFilterSheetProps {
   open: boolean;
@@ -16,6 +19,7 @@ interface MobileFilterSheetProps {
   filters: ProblemFilters;
   onChangeFilters: (next: ProblemFilters) => void;
   onResetFilters: () => void;
+  lang?: AppLanguage;
 }
 
 export function MobileFilterSheet({
@@ -26,11 +30,14 @@ export function MobileFilterSheet({
   filters,
   onChangeFilters,
   onResetFilters,
+  lang = 'ru',
 }: MobileFilterSheetProps) {
+  const strings = t(lang);
   const hasActiveFilters =
     filters.search.trim() !== '' ||
     filters.category !== 'all' ||
-    filters.status !== 'all';
+    filters.status !== 'all' ||
+    (filters.period && filters.period !== 'all');
 
   const countByCategory = (category: (typeof PROBLEM_CATEGORIES)[number]) =>
     problems.filter((p) => p.category === category).length;
@@ -49,7 +56,7 @@ export function MobileFilterSheet({
 
           <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
             <Drawer.Title className="text-base font-semibold text-slate-900">
-              Фильтры карты
+              {lang === 'en' ? 'Map Filters' : 'Фильтры карты'}
             </Drawer.Title>
             <div className="flex items-center gap-2">
               {hasActiveFilters && (
@@ -59,13 +66,13 @@ export function MobileFilterSheet({
                   className="min-h-[40px] px-2.5 inline-flex items-center gap-1.5 text-xs font-medium text-blue-700 hover:bg-blue-50 rounded-lg cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Сбросить</span>
+                  <span>{strings.resetFilters}</span>
                 </button>
               )}
               <button
                 type="button"
                 onClick={() => onOpenChange(false)}
-                aria-label="Закрыть фильтры"
+                aria-label={lang === 'en' ? 'Close filters' : 'Закрыть фильтры'}
                 className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -76,7 +83,38 @@ export function MobileFilterSheet({
           <div className="flex-1 overflow-y-auto p-4 space-y-5">
             <div>
               <div className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2.5">
-                Категория
+                {lang === 'en' ? 'Time range' : 'Период'}
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {(['all', '7d', '30d'] as InsightsPeriod[]).map((period) => {
+                  const active = (filters.period ?? 'all') === period;
+                  const label =
+                    period === 'all'
+                      ? strings.periodAll
+                      : period === '7d'
+                        ? strings.period7d
+                        : strings.period30d;
+                  return (
+                    <button
+                      key={period}
+                      type="button"
+                      onClick={() => onChangeFilters({...filters, period})}
+                      className={`min-h-[44px] px-3 rounded-xl text-xs font-medium transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-slate-900 text-white'
+                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <div className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2.5">
+                {lang === 'en' ? 'Category' : 'Категория'}
               </div>
               <div className="space-y-1.5">
                 <button
@@ -88,7 +126,7 @@ export function MobileFilterSheet({
                       : 'bg-slate-50 text-slate-800 hover:bg-slate-100'
                   }`}
                 >
-                  <span>Все категории</span>
+                  <span>{strings.allCategories}</span>
                   <span className="font-mono tabular-nums text-xs opacity-80">
                     {problems.length}
                   </span>
@@ -114,7 +152,7 @@ export function MobileFilterSheet({
                             active ? 'text-white' : 'text-slate-500'
                           }`}
                         />
-                        <span className="truncate">{CATEGORY_SHORT_LABEL[category]}</span>
+                        <span className="truncate">{getCategoryLabel(category, lang)}</span>
                       </span>
                       <span className="font-mono tabular-nums text-xs opacity-80 shrink-0">
                         {countByCategory(category)}
@@ -127,7 +165,7 @@ export function MobileFilterSheet({
 
             <div>
               <div className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2.5">
-                Статус
+                {lang === 'en' ? 'Status' : 'Статус'}
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <button
@@ -139,7 +177,7 @@ export function MobileFilterSheet({
                       : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                   }`}
                 >
-                  Все статусы
+                  {strings.allStatuses}
                 </button>
                 {PROBLEM_STATUSES.map((status) => {
                   const active = filters.status === status;
@@ -161,7 +199,7 @@ export function MobileFilterSheet({
                         }`}
                         aria-hidden="true"
                       />
-                      <span className="truncate">{status}</span>
+                      <span className="truncate">{getStatusLabel(status, lang)}</span>
                     </button>
                   );
                 })}
@@ -175,7 +213,7 @@ export function MobileFilterSheet({
               onClick={() => onOpenChange(false)}
               className="w-full min-h-[48px] px-4 rounded-xl bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 active:scale-[0.99] transition-all cursor-pointer font-mono tabular-nums"
             >
-              Показать обращения ({filteredCount})
+              {lang === 'en' ? `Show issues (${filteredCount})` : `Показать обращения (${filteredCount})`}
             </button>
           </div>
         </Drawer.Content>

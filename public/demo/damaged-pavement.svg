@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" role="img" aria-label="Просевшая тротуарная плитка возле библиотеки">
+  <defs>
+    <linearGradient id="daySky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#e2e8f0" />
+      <stop offset="100%" stop-color="#f8fafc" />
+    </linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#daySky)" />
+  <rect x="60" y="65" width="340" height="170" rx="6" fill="#cbd5e1" stroke="#94a3b8" stroke-width="2" />
+  <rect x="95" y="95" width="72" height="90" rx="3" fill="#e2e8f0" stroke="#94a3b8" stroke-width="1.5" />
+  <rect x="195" y="95" width="72" height="90" rx="3" fill="#e2e8f0" stroke="#94a3b8" stroke-width="1.5" />
+  <rect x="295" y="95" width="72" height="90" rx="3" fill="#e2e8f0" stroke="#94a3b8" stroke-width="1.5" />
+  <polygon points="0,235 800,235 800,500 0,500" fill="#cbd5e1" />
+  <g stroke="#94a3b8" stroke-width="2" fill="none" opacity="0.65">
+    <line x1="0" y1="295" x2="800" y2="295" />
+    <line x1="0" y1="355" x2="800" y2="355" />
+    <line x1="0" y1="415" x2="800" y2="415" />
+    <line x1="160" y1="235" x2="90" y2="500" />
+    <line x1="340" y1="235" x2="310" y2="500" />
+    <line x1="520" y1="235" x2="550" y2="500" />
+    <line x1="680" y1="235" x2="740" y2="500" />
+  </g>
+  <ellipse cx="420" cy="378" rx="135" ry="48" fill="#64748b" opacity="0.45" />
+  <polygon points="325,358 415,342 505,368 468,408 352,402" fill="#475569" stroke="#334155" stroke-width="3" />
+  <ellipse cx="418" cy="374" rx="68" ry="18" fill="#38bdf8" opacity="0.35" />
+  <path d="M320 356 L295 344 M506 367 L536 355 M468 408 L488 430" stroke="#334155" stroke-width="3" stroke-linecap="round" />
+  <rect x="34" y="424" width="300" height="46" rx="8" fill="#0f172a" opacity="0.86" />
+  <text x="50" y="452" fill="#f8fafc" font-family="system-ui, sans-serif" font-size="16" font-weight="600">Библиотека · Просела брусчатка</text>
+</svg>

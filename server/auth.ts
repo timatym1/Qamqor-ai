@@ -1,16 +1,22 @@
 import crypto from 'node:crypto';
 import type {NextFunction, Request, Response} from 'express';
+import type {
+  AdminAuthResponse,
+  AdminAuthStatus,
+  StaffMember,
+  StaffRole,
+} from '../src/shared/types.ts';
 import {serverConfig} from './config.ts';
 import {getDb, runInTransaction} from './db.ts';
 import {sanitizePlainText} from './validation.ts';
-import type {AdminAuthResponse, AdminAuthStatus} from '../src/shared/types.ts';
 
 const TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
 
 interface TokenPayload {
   sub: string;
   login: string;
-  role: 'admin';
+  role: StaffRole;
+  demo?: boolean;
   exp: number;
 }
 
@@ -18,7 +24,8 @@ export interface AuthenticatedAdminRequest extends Request {
   admin?: {
     id: string;
     login: string;
-    role: 'admin';
+    role: StaffRole;
+    isDemo?: boolean;
   };
 }
 
@@ -54,12 +61,14 @@ function timingSafeCompareStrings(a: string, b: string): boolean {
 export function createAdminToken(admin: {
   id: string;
   login: string;
-  role: 'admin';
+  role: StaffRole;
+  demo?: boolean;
 }): string {
   const payload: TokenPayload = {
     sub: admin.id,
     login: admin.login,
     role: admin.role,
+    ...(admin.demo ? {demo: true} : {}),
     exp: Date.now() + TOKEN_TTL_MS,
   };
   const encodedPayload = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
@@ -68,6 +77,14 @@ export function createAdminToken(admin: {
     .update(encodedPayload)
     .digest('base64url');
   return `${encodedPayload}.${signature}`;
+}
+
+export function createDemoAdminToken(): AdminAuthResponse {
+  const admin = {id: 'demo-admin', login: 'demo_admin', role: 'admin' as const};
+  return {
+    token: createAdminToken({...admin, demo: true}),
+    admin,
+  };
 }
 
 export function verifyAdminToken(token: string): TokenPayload | null {
@@ -99,7 +116,7 @@ export function verifyAdminToken(token: string): TokenPayload | null {
       !parsed ||
       typeof parsed.sub !== 'string' ||
       typeof parsed.login !== 'string' ||
-      parsed.role !== 'admin' ||
+      (parsed.role !== 'admin' && parsed.role !== 'moderator') ||
       typeof parsed.exp !== 'number' ||
       parsed.exp < Date.now()
     ) {
@@ -209,7 +226,7 @@ export function authenticateAdmin(
   const row = db
     .prepare('SELECT id, login, password_hash, role FROM admins WHERE login = ?')
     .get(login) as
-    | {id: string; login: string; password_hash: string; role: 'admin'}
+    | {id: string; login: string; password_hash: string; role: StaffRole}
     | undefined;
 
   if (!row || !verifyPassword(password, row.password_hash)) {
@@ -225,44 +242,135 @@ export function authenticateAdmin(
   };
 }
 
-export function requireAdmin(
+export function createStaffAccount(
+  rawLogin: unknown,
+  rawPassword: unknown,
+  rawRole: unknown,
+): {data?: StaffMember; error?: string; statusCode?: number} {
+  const login = sanitizePlainText(rawLogin);
+  const password = typeof rawPassword === 'string' ? rawPassword : '';
+  const role: StaffRole = rawRole === 'admin' ? 'admin' : 'moderator';
+
+  if (rawRole !== undefined && rawRole !== 'admin' && rawRole !== 'moderator') {
+    return {error: 'Допустимые роли: moderator или admin.', statusCode: 400};
+  }
+
+  if (login.length < 3 || login.length > 50 || !/^[a-zA-Z0-9._@-]+$/.test(login)) {
+    return {
+      error: 'Логин должен содержать 3–50 допустимых символов (латиница, цифры, . _ @ -).',
+      statusCode: 400,
+    };
+  }
+  if (password.length < 8 || password.length > 128) {
+    return {
+      error: 'Пароль должен содержать от 8 до 128 символов.',
+      statusCode: 400,
+    };
+  }
+
+  const db = getDb();
+  const existing = db.prepare('SELECT id FROM admins WHERE login = ?').get(login) as
+    | {id: string}
+    | undefined;
+  if (existing) {
+    return {error: 'Сотрудник с таким логином уже существует.', statusCode: 409};
+  }
+
+  const id = crypto.randomUUID();
+  const createdAt = new Date().toISOString();
+  const passwordHash = hashPassword(password);
+
+  db.prepare(
+    'INSERT INTO admins (id, login, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?)',
+  ).run(id, login, passwordHash, role, createdAt);
+
+  return {
+    data: {
+      id,
+      login,
+      role,
+      created_at: createdAt,
+    },
+  };
+}
+
+function verifyStaffSession(
   req: AuthenticatedAdminRequest,
   res: Response,
-  next: NextFunction,
-): void {
+  allowedRoles: readonly StaffRole[],
+): boolean {
   const header = req.headers.authorization;
   if (!header || !header.startsWith('Bearer ')) {
-    res.status(401).json({error: 'Требуется авторизация администратора.'});
-    return;
+    res.status(401).json({error: 'Требуется авторизация сотрудника или администратора.'});
+    return false;
   }
 
   const token = header.slice('Bearer '.length).trim();
   const payload = verifyAdminToken(token);
   if (!payload) {
     res.status(401).json({error: 'Сессия недействительна или истекла.'});
-    return;
+    return false;
   }
 
-  if (payload.sub === 'env-admin') {
+  let effectiveRole: StaffRole = payload.role;
+  const isDemoToken = payload.demo === true;
+
+  if (isDemoToken) {
+    if (!serverConfig.demoModeEnabled || req.headers['x-qamqor-demo'] !== '1') {
+      res.status(403).json({
+        error: 'Демо-сессия администратора недоступна в производственном режиме.',
+      });
+      return false;
+    }
+    effectiveRole = 'admin';
+  } else if (payload.sub === 'env-admin') {
     if (!serverConfig.adminPasscode) {
       res.status(401).json({error: 'Сессия недействительна или истекла.'});
-      return;
+      return false;
     }
+    effectiveRole = 'admin';
   } else {
     const db = getDb();
     const row = db
       .prepare('SELECT id, login, role FROM admins WHERE id = ?')
-      .get(payload.sub) as {id: string; login: string; role: 'admin'} | undefined;
-    if (!row || row.role !== 'admin') {
+      .get(payload.sub) as {id: string; login: string; role: StaffRole} | undefined;
+    if (!row) {
       res.status(403).json({error: 'Недостаточно прав для выполнения операции.'});
-      return;
+      return false;
     }
+    effectiveRole = row.role;
+  }
+
+  if (!allowedRoles.includes(effectiveRole)) {
+    res.status(403).json({error: 'Операция доступна только администратору.'});
+    return false;
   }
 
   req.admin = {
     id: payload.sub,
     login: payload.login,
-    role: payload.role,
+    role: effectiveRole,
+    isDemo: isDemoToken,
   };
-  next();
+  return true;
+}
+
+export function requireAdmin(
+  req: AuthenticatedAdminRequest,
+  res: Response,
+  next: NextFunction,
+): void {
+  if (verifyStaffSession(req, res, ['moderator', 'admin'])) {
+    next();
+  }
+}
+
+export function requireAdminOnly(
+  req: AuthenticatedAdminRequest,
+  res: Response,
+  next: NextFunction,
+): void {
+  if (verifyStaffSession(req, res, ['admin'])) {
+    next();
+  }
 }

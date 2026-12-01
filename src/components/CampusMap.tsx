@@ -1,5 +1,5 @@
 import L from 'leaflet';
-import {LocateFixed, Minus, Plus} from 'lucide-react';
+import {Crosshair, LocateFixed, Minus, Plus} from 'lucide-react';
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {
   Circle,
@@ -11,9 +11,10 @@ import {
   useMapEvents,
 } from 'react-leaflet';
 import MarkerClusterGroup from 'react-leaflet-cluster';
-import type {Problem, PublicCampusConfig} from '../shared/types.ts';
+import {getCategoryLabel} from '../lib/i18n.ts';
+import type {AppLanguage, Problem, PublicCampusConfig} from '../shared/types.ts';
 import {CATEGORY_SVG_PATHS, STATUS_META} from './CategoryMeta.tsx';
-import {StatusBadge} from './StatusBadge.tsx';
+import {PriorityBadge, StatusBadge} from './StatusBadge.tsx';
 
 interface CampusMapProps {
   config: PublicCampusConfig;
@@ -27,6 +28,7 @@ interface CampusMapProps {
   onRecenter: () => void;
   rightPanelOpen?: boolean;
   isCompactViewport?: boolean;
+  lang?: AppLanguage;
 }
 
 function createProblemMarkerIcon(
@@ -119,20 +121,19 @@ function createClusterIcon(cluster: {getChildCount: () => number}): L.DivIcon {
   });
 }
 
-/**
- * Declarative map controls modeled on shadcn-map (MapZoomControl + MapLocateControl),
- * preventing click-through to Leaflet and shifting cleanly when desktop inspector drawers open.
- */
 function MapControlStack({
   onRecenter,
   rightPanelOpen,
+  lang,
 }: {
   onRecenter: () => void;
   rightPanelOpen: boolean;
+  lang: AppLanguage;
 }) {
   const map = useMap();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [zoom, setZoom] = useState(() => map.getZoom());
+  const [locating, setLocating] = useState(false);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -152,24 +153,41 @@ function MapControlStack({
   const minZoom = map.getMinZoom();
   const maxZoom = map.getMaxZoom();
 
+  const handleLocateMe = () => {
+    if (!navigator.geolocation || locating) return;
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setLocating(false);
+        map.flyTo([pos.coords.latitude, pos.coords.longitude], Math.max(map.getZoom(), 17), {
+          duration: 0.45,
+        });
+      },
+      () => {
+        setLocating(false);
+      },
+      {enableHighAccuracy: true, timeout: 6000},
+    );
+  };
+
   return (
     <div
       ref={containerRef}
-      className={`absolute top-[68px] lg:top-4 right-3 z-[450] flex flex-col gap-2 transition-[right] duration-200 ${
+      className={`absolute top-[68px] lg:top-4 right-3 z-[450] flex flex-col items-end gap-2 transition-[right] duration-200 ${
         rightPanelOpen ? 'lg:right-[436px]' : 'lg:right-4'
       }`}
     >
       <div
         role="group"
-        aria-label="Управление масштабом карты"
+        aria-label={lang === 'en' ? 'Map zoom controls' : 'Управление масштабом карты'}
         className="flex flex-col bg-white/95 backdrop-blur-sm border border-slate-200 rounded-xl shadow-md overflow-hidden divide-y divide-slate-200"
       >
         <button
           type="button"
           onClick={() => map.zoomIn()}
           disabled={zoom >= maxZoom}
-          aria-label="Увеличить масштаб"
-          title="Увеличить масштаб"
+          aria-label={lang === 'en' ? 'Zoom in' : 'Увеличить масштаб'}
+          title={lang === 'en' ? 'Zoom in' : 'Увеличить масштаб'}
           className="w-11 h-11 lg:w-10 lg:h-10 inline-flex items-center justify-center text-slate-700 hover:bg-slate-50 active:bg-slate-100 disabled:opacity-40 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-700"
         >
           <Plus className="w-4 h-4" aria-hidden="true" />
@@ -178,8 +196,8 @@ function MapControlStack({
           type="button"
           onClick={() => map.zoomOut()}
           disabled={zoom <= minZoom}
-          aria-label="Уменьшить масштаб"
-          title="Уменьшить масштаб"
+          aria-label={lang === 'en' ? 'Zoom out' : 'Уменьшить масштаб'}
+          title={lang === 'en' ? 'Zoom out' : 'Уменьшить масштаб'}
           className="w-11 h-11 lg:w-10 lg:h-10 inline-flex items-center justify-center text-slate-700 hover:bg-slate-50 active:bg-slate-100 disabled:opacity-40 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-700"
         >
           <Minus className="w-4 h-4" aria-hidden="true" />
@@ -188,13 +206,26 @@ function MapControlStack({
 
       <button
         type="button"
+        onClick={handleLocateMe}
+        disabled={locating}
+        aria-label={lang === 'en' ? 'My location' : 'Моё местоположение'}
+        title={lang === 'en' ? 'My location' : 'Где я'}
+        className="w-11 h-11 lg:w-10 lg:h-10 bg-white/95 backdrop-blur-sm border border-slate-200 rounded-xl shadow-md text-slate-700 hover:bg-slate-50 active:bg-slate-100 disabled:opacity-50 inline-flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+      >
+        <Crosshair className={`w-4 h-4 ${locating ? 'animate-spin' : ''}`} aria-hidden="true" />
+      </button>
+
+      <button
+        type="button"
         onClick={onRecenter}
-        aria-label="Центрировать на кампусе"
-        title="Центр кампуса"
+        aria-label={lang === 'en' ? 'Center on campus' : 'Центрировать на кампусе'}
+        title={lang === 'en' ? 'Campus center' : 'Центр кампуса'}
         className="w-11 h-11 lg:w-auto lg:h-10 lg:px-3 bg-white/95 backdrop-blur-sm border border-slate-200 rounded-xl shadow-md text-xs font-medium text-slate-800 hover:bg-slate-50 active:bg-slate-100 inline-flex items-center justify-center gap-1.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
       >
         <LocateFixed className="w-4 h-4 text-slate-600 shrink-0" aria-hidden="true" />
-        <span className="hidden lg:inline whitespace-nowrap">Центр кампуса</span>
+        <span className="hidden lg:inline whitespace-nowrap">
+          {lang === 'en' ? 'Campus' : 'Центр кампуса'}
+        </span>
       </button>
     </div>
   );
@@ -264,6 +295,7 @@ export function CampusMap({
   onRecenter,
   rightPanelOpen = false,
   isCompactViewport = false,
+  lang = 'ru',
 }: CampusMapProps) {
   const pickerIcon = useMemo(() => createPickerPinIcon(), []);
 
@@ -272,7 +304,9 @@ export function CampusMap({
       {pickLocationMode && (
         <div className="pointer-events-none absolute top-3 inset-x-3 z-[500] flex justify-center">
           <div className="max-w-sm px-3.5 py-2 rounded-xl bg-slate-900/95 text-white text-xs font-medium text-center leading-snug shadow-lg">
-            Нажмите на карту или перетащите маркер для выбора точки
+            {lang === 'en'
+              ? 'Click on the map or drag the marker to set coordinates'
+              : 'Нажмите на карту или перетащите маркер для выбора точки'}
           </div>
         </div>
       )}
@@ -323,14 +357,22 @@ export function CampusMap({
               >
                 {!isCompactViewport && (
                   <Popup>
-                    <div className="space-y-1 min-w-[180px]">
-                      <div className="text-xs font-semibold text-slate-900">
+                    <div className="space-y-1.5 min-w-[190px]">
+                      <div className="text-xs font-semibold text-slate-900 leading-snug">
                         {problem.title}
                       </div>
                       <div className="text-[11px] text-slate-500">
-                        {problem.category}
+                        {getCategoryLabel(problem.category, lang)}
                       </div>
-                      <StatusBadge status={problem.status} />
+                      <div className="flex items-center flex-wrap gap-x-2 gap-y-1">
+                        <StatusBadge status={problem.status} lang={lang} />
+                        {problem.priority_level && (
+                          <>
+                            <span className="text-slate-300" aria-hidden="true">·</span>
+                            <PriorityBadge level={problem.priority_level} lang={lang} compact />
+                          </>
+                        )}
+                      </div>
                     </div>
                   </Popup>
                 )}
@@ -357,6 +399,7 @@ export function CampusMap({
         <MapControlStack
           onRecenter={onRecenter}
           rightPanelOpen={rightPanelOpen}
+          lang={lang}
         />
 
         <MapInteractionController

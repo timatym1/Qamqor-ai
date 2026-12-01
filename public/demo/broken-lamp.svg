@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" role="img" aria-label="Неисправный уличный фонарь у входа в корпус">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0f172a" />
+      <stop offset="65%" stop-color="#1e293b" />
+      <stop offset="100%" stop-color="#334155" />
+    </linearGradient>
+    <linearGradient id="walk" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#475569" />
+      <stop offset="100%" stop-color="#1e293b" />
+    </linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#sky)" />
+  <circle cx="140" cy="95" r="24" fill="#cbd5e1" opacity="0.18" />
+  <rect x="420" y="130" width="320" height="230" rx="6" fill="#1e293b" stroke="#475569" stroke-width="2" />
+  <rect x="455" y="165" width="60" height="45" rx="3" fill="#fde68a" opacity="0.22" />
+  <rect x="540" y="165" width="60" height="45" rx="3" fill="#fde68a" opacity="0.35" />
+  <rect x="625" y="165" width="60" height="45" rx="3" fill="#fde68a" opacity="0.18" />
+  <rect x="455" y="240" width="60" height="55" rx="3" fill="#fde68a" opacity="0.45" />
+  <rect x="540" y="240" width="60" height="120" rx="3" fill="#0f172a" stroke="#64748b" stroke-width="2" />
+  <rect x="625" y="240" width="60" height="55" rx="3" fill="#fde68a" opacity="0.25" />
+  <polygon points="0,360 800,360 800,500 0,500" fill="url(#walk)" />
+  <line x1="0" y1="415" x2="800" y2="415" stroke="#64748b" stroke-width="1.5" opacity="0.45" />
+  <rect x="242" y="110" width="14" height="268" rx="4" fill="#64748b" />
+  <path d="M249 116 L310 100 L314 114 L256 128 Z" fill="#94a3b8" />
+  <ellipse cx="308" cy="116" rx="22" ry="9" fill="#334155" stroke="#94a3b8" stroke-width="2" />
+  <line x1="292" y1="126" x2="322" y2="142" stroke="#f59e0b" stroke-width="2.5" stroke-dasharray="4 4" />
+  <circle cx="308" cy="118" r="34" fill="#ef4444" opacity="0.12" />
+  <rect x="34" y="424" width="268" height="46" rx="8" fill="#0f172a" opacity="0.82" />
+  <text x="50" y="452" fill="#f8fafc" font-family="system-ui, sans-serif" font-size="16" font-weight="600">Корпус A · Освещение не работает</text>
+</svg>

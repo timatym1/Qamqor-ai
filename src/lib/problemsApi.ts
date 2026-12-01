@@ -4,15 +4,39 @@ import type {
   AdminProblemDetail,
   AdminStats,
   AiAnalyzeResponse,
+  AiCampusInsightsResponse,
+  AiImageAnalysis,
+  AiModeratorAssistResponse,
+  AppLanguage,
   AttachReportPayload,
   CreateProblemPayload,
+  DemoResetResponse,
+  DemoRole,
+  DemoSessionResponse,
+  InsightsPeriod,
+  InsightsResponse,
   Problem,
   ProblemCategory,
   ProblemReport,
+  ProblemSortOption,
   ProblemStatus,
   ProblemWithReports,
   PublicCampusConfig,
+  StaffMember,
+  StaffRole,
+  UserProfile,
+  UserProfileResponse,
 } from '../shared/types.ts';
+
+let demoRequestEnabled = false;
+
+export function setDemoRequestMode(enabled: boolean): void {
+  demoRequestEnabled = enabled;
+}
+
+export function isDemoRequestMode(): boolean {
+  return demoRequestEnabled;
+}
 
 export type DataSourceMode = 'api' | 'demo';
 
@@ -43,16 +67,81 @@ async function createApiError(res: Response, fallback: string): Promise<ApiError
   return new ApiError(`${fallback} (${res.status})`, res.status);
 }
 
+function buildUserHeaders(userToken?: string | null, extra?: Record<string, string>): Record<string, string> {
+  const headers: Record<string, string> = {
+    'X-Requested-With': 'QAMQOR',
+    ...(demoRequestEnabled ? {'X-Qamqor-Demo': '1'} : {}),
+    ...(extra ?? {}),
+  };
+  if (userToken) {
+    headers['X-Qamqor-User-Token'] = userToken;
+  }
+  return headers;
+}
+
+function buildAdminHeaders(token: string, extra?: Record<string, string>): Record<string, string> {
+  return {
+    Authorization: `Bearer ${token}`,
+    ...(demoRequestEnabled ? {'X-Qamqor-Demo': '1'} : {}),
+    ...(extra ?? {}),
+  };
+}
+
 export async function fetchCampusConfig(): Promise<PublicCampusConfig> {
-  const res = await fetch('/api/config');
+  const res = await fetch('/api/config', {credentials: 'same-origin'});
   if (!res.ok) {
     throw await createApiError(res, 'Не удалось загрузить конфигурацию');
   }
   return res.json() as Promise<PublicCampusConfig>;
 }
 
-export async function loadProblems(): Promise<ProblemsLoadResult> {
-  const res = await fetch('/api/problems');
+export async function enterDemoSession(role: DemoRole): Promise<DemoSessionResponse> {
+  const res = await fetch('/api/demo/session', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Requested-With': 'QAMQOR',
+    },
+    credentials: 'same-origin',
+    body: JSON.stringify({role}),
+  });
+  if (!res.ok) {
+    throw await createApiError(res, 'Не удалось запустить демонстрационную сессию');
+  }
+  return res.json() as Promise<DemoSessionResponse>;
+}
+
+export async function resetDemoEnvironment(): Promise<DemoResetResponse> {
+  const res = await fetch('/api/demo/reset', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Requested-With': 'QAMQOR',
+    },
+    credentials: 'same-origin',
+  });
+  if (!res.ok) {
+    throw await createApiError(res, 'Не удалось сбросить демонстрационные данные');
+  }
+  return res.json() as Promise<DemoResetResponse>;
+}
+
+export async function loadProblems(options?: {
+  period?: InsightsPeriod;
+  sort?: ProblemSortOption;
+}): Promise<ProblemsLoadResult> {
+  const params = new URLSearchParams();
+  if (options?.period && options.period !== 'all') {
+    params.set('period', options.period);
+  }
+  if (options?.sort) {
+    params.set('sort', options.sort);
+  }
+  const qs = params.toString();
+  const res = await fetch(qs ? `/api/problems?${qs}` : '/api/problems', {
+    headers: buildUserHeaders(),
+    credentials: 'same-origin',
+  });
   if (!res.ok) {
     throw await createApiError(res, 'Ошибка загрузки обращений');
   }
@@ -61,7 +150,10 @@ export async function loadProblems(): Promise<ProblemsLoadResult> {
 }
 
 export async function fetchProblemDetails(id: string): Promise<ProblemWithReports> {
-  const res = await fetch(`/api/problems/${encodeURIComponent(id)}`);
+  const res = await fetch(`/api/problems/${encodeURIComponent(id)}`, {
+    headers: buildUserHeaders(),
+    credentials: 'same-origin',
+  });
   if (!res.ok) {
     throw await createApiError(res, 'Не удалось загрузить детали обращения');
   }
@@ -77,7 +169,8 @@ export async function analyzeProblemInput(payload: {
 }): Promise<AiAnalyzeResponse> {
   const res = await fetch('/api/ai/analyze', {
     method: 'POST',
-    headers: {'Content-Type': 'application/json'},
+    headers: buildUserHeaders(null, {'Content-Type': 'application/json'}),
+    credentials: 'same-origin',
     body: JSON.stringify(payload),
   });
   if (!res.ok) {
@@ -86,14 +179,103 @@ export async function analyzeProblemInput(payload: {
   return res.json() as Promise<AiAnalyzeResponse>;
 }
 
-export async function createProblem(payload: CreateProblemPayload): Promise<Problem> {
+export async function analyzeReportImage(
+  photoFile: File,
+  title?: string,
+  description?: string,
+): Promise<AiImageAnalysis> {
+  const formData = new FormData();
+  formData.append('photo', photoFile);
+  if (title?.trim()) formData.append('title', title.trim());
+  if (description?.trim()) formData.append('description', description.trim());
+
+  const res = await fetch('/api/ai/analyze-image', {
+    method: 'POST',
+    headers: buildUserHeaders(null),
+    credentials: 'same-origin',
+    body: formData,
+  });
+  if (!res.ok) {
+    throw await createApiError(res, 'Не удалось проанализировать изображение');
+  }
+  return res.json() as Promise<AiImageAnalysis>;
+}
+
+export async function fetchInsights(period: InsightsPeriod): Promise<InsightsResponse> {
+  const res = await fetch(`/api/insights?period=${encodeURIComponent(period)}`, {
+    headers: buildUserHeaders(),
+    credentials: 'same-origin',
+  });
+  if (!res.ok) {
+    throw await createApiError(res, 'Не удалось загрузить аналитику кампуса');
+  }
+  return res.json() as Promise<InsightsResponse>;
+}
+
+export async function fetchAiCampusInsights(
+  period: InsightsPeriod,
+): Promise<AiCampusInsightsResponse> {
+  const res = await fetch('/api/ai/insights', {
+    method: 'POST',
+    headers: buildUserHeaders(null, {'Content-Type': 'application/json'}),
+    credentials: 'same-origin',
+    body: JSON.stringify({period}),
+  });
+  if (!res.ok) {
+    throw await createApiError(res, 'Не удалось сформировать AI-инсайты');
+  }
+  return res.json() as Promise<AiCampusInsightsResponse>;
+}
+
+export async function fetchUserProfile(
+  userToken?: string | null,
+): Promise<UserProfileResponse & {userToken?: string}> {
+  const res = await fetch('/api/profile/me', {
+    headers: buildUserHeaders(userToken),
+    credentials: 'same-origin',
+  });
+  if (!res.ok) {
+    throw await createApiError(res, 'Не удалось загрузить профиль пользователя');
+  }
+  return res.json() as Promise<UserProfileResponse & {userToken?: string}>;
+}
+
+export async function updateUserProfile(
+  patch: Partial<{
+    display_name: string;
+    anonymous_mode: boolean;
+    preferred_language: AppLanguage;
+  }>,
+  userToken?: string | null,
+): Promise<UserProfile> {
+  const res = await fetch('/api/profile/me', {
+    method: 'PATCH',
+    headers: buildUserHeaders(userToken, {'Content-Type': 'application/json'}),
+    credentials: 'same-origin',
+    body: JSON.stringify(patch),
+  });
+  if (!res.ok) {
+    throw await createApiError(res, 'Не удалось обновить настройки профиля');
+  }
+  return res.json() as Promise<UserProfile>;
+}
+
+export async function createProblem(
+  payload: CreateProblemPayload,
+  userToken?: string | null,
+): Promise<Problem> {
   let res: Response;
+  const trimmedTitle = payload.title?.trim();
 
   if (payload.photoFile) {
     const formData = new FormData();
-    formData.append('title', payload.title.trim());
+    if (trimmedTitle) {
+      formData.append('title', trimmedTitle);
+    }
     formData.append('description', payload.description.trim());
-    formData.append('category', payload.category);
+    if (payload.category) {
+      formData.append('category', payload.category);
+    }
     formData.append('latitude', String(payload.latitude));
     formData.append('longitude', String(payload.longitude));
     if (payload.userReference?.trim()) {
@@ -103,16 +285,19 @@ export async function createProblem(payload: CreateProblemPayload): Promise<Prob
 
     res = await fetch('/api/problems', {
       method: 'POST',
+      headers: buildUserHeaders(userToken),
+      credentials: 'same-origin',
       body: formData,
     });
   } else {
     res = await fetch('/api/problems', {
       method: 'POST',
-      headers: {'Content-Type': 'application/json'},
+      headers: buildUserHeaders(userToken, {'Content-Type': 'application/json'}),
+      credentials: 'same-origin',
       body: JSON.stringify({
-        title: payload.title.trim(),
+        ...(trimmedTitle ? {title: trimmedTitle} : {}),
         description: payload.description.trim(),
-        category: payload.category,
+        ...(payload.category ? {category: payload.category} : {}),
         latitude: payload.latitude,
         longitude: payload.longitude,
         user_reference: payload.userReference?.trim() || undefined,
@@ -130,13 +315,16 @@ export async function createProblem(payload: CreateProblemPayload): Promise<Prob
 export async function attachReportToProblem(
   problemId: string,
   payload: AttachReportPayload,
+  userToken?: string | null,
 ): Promise<{problem: Problem; report: ProblemReport}> {
   let res: Response;
 
   if (payload.photoFile) {
     const formData = new FormData();
     formData.append('description', payload.description.trim());
-    formData.append('category', payload.category);
+    if (payload.category) {
+      formData.append('category', payload.category);
+    }
     formData.append('latitude', String(payload.latitude));
     formData.append('longitude', String(payload.longitude));
     if (payload.userReference?.trim()) {
@@ -146,15 +334,18 @@ export async function attachReportToProblem(
 
     res = await fetch(`/api/problems/${encodeURIComponent(problemId)}/reports`, {
       method: 'POST',
+      headers: buildUserHeaders(userToken),
+      credentials: 'same-origin',
       body: formData,
     });
   } else {
     res = await fetch(`/api/problems/${encodeURIComponent(problemId)}/reports`, {
       method: 'POST',
-      headers: {'Content-Type': 'application/json'},
+      headers: buildUserHeaders(userToken, {'Content-Type': 'application/json'}),
+      credentials: 'same-origin',
       body: JSON.stringify({
         description: payload.description.trim(),
-        category: payload.category,
+        ...(payload.category ? {category: payload.category} : {}),
         latitude: payload.latitude,
         longitude: payload.longitude,
         user_reference: payload.userReference?.trim() || undefined,
@@ -207,9 +398,60 @@ export async function loginAdminAccount(
   return res.json() as Promise<AdminAuthResponse>;
 }
 
+export async function fetchAdminMe(
+  token: string,
+): Promise<{admin: {id: string; login: string; role: StaffRole}}> {
+  const res = await fetch('/api/admin/auth/me', {
+    headers: buildAdminHeaders(token),
+  });
+  if (!res.ok) {
+    throw await createApiError(res, 'Не удалось проверить сессию сотрудника');
+  }
+  return res.json() as Promise<{admin: {id: string; login: string; role: StaffRole}}>;
+}
+
+export async function fetchStaffList(token: string): Promise<StaffMember[]> {
+  const res = await fetch('/api/admin/staff', {
+    headers: buildAdminHeaders(token),
+  });
+  if (!res.ok) {
+    throw await createApiError(res, 'Не удалось загрузить список сотрудников');
+  }
+  return res.json() as Promise<StaffMember[]>;
+}
+
+export async function createStaffMember(
+  token: string,
+  payload: {login: string; password: string; role: StaffRole},
+): Promise<StaffMember> {
+  const res = await fetch('/api/admin/staff', {
+    method: 'POST',
+    headers: buildAdminHeaders(token, {'Content-Type': 'application/json'}),
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    throw await createApiError(res, 'Не удалось создать учётную запись сотрудника');
+  }
+  return res.json() as Promise<StaffMember>;
+}
+
+export async function deleteStaffMember(
+  token: string,
+  id: string,
+): Promise<{deleted: boolean; id: string}> {
+  const res = await fetch(`/api/admin/staff/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    headers: buildAdminHeaders(token),
+  });
+  if (!res.ok) {
+    throw await createApiError(res, 'Не удалось удалить сотрудника');
+  }
+  return res.json() as Promise<{deleted: boolean; id: string}>;
+}
+
 export async function fetchAdminStats(token: string): Promise<AdminStats> {
   const res = await fetch('/api/admin/stats', {
-    headers: {Authorization: `Bearer ${token}`},
+    headers: buildAdminHeaders(token),
   });
   if (!res.ok) {
     throw await createApiError(res, 'Не удалось загрузить статистику');
@@ -224,7 +466,7 @@ export async function fetchAdminProblems(
 ): Promise<Problem[]> {
   const params = new URLSearchParams({sort, order});
   const res = await fetch(`/api/admin/problems?${params.toString()}`, {
-    headers: {Authorization: `Bearer ${token}`},
+    headers: buildAdminHeaders(token),
   });
   if (!res.ok) {
     throw await createApiError(res, 'Не удалось загрузить список обращений');
@@ -237,12 +479,26 @@ export async function fetchAdminProblemDetails(
   id: string,
 ): Promise<AdminProblemDetail> {
   const res = await fetch(`/api/admin/problems/${encodeURIComponent(id)}`, {
-    headers: {Authorization: `Bearer ${token}`},
+    headers: buildAdminHeaders(token),
   });
   if (!res.ok) {
     throw await createApiError(res, 'Не удалось загрузить детали обращения');
   }
   return res.json() as Promise<AdminProblemDetail>;
+}
+
+export async function fetchModeratorAiAssist(
+  token: string,
+  id: string,
+): Promise<AiModeratorAssistResponse> {
+  const res = await fetch(`/api/admin/problems/${encodeURIComponent(id)}/ai-assist`, {
+    method: 'POST',
+    headers: buildAdminHeaders(token),
+  });
+  if (!res.ok) {
+    throw await createApiError(res, 'Не удалось получить AI-рекомендацию');
+  }
+  return res.json() as Promise<AiModeratorAssistResponse>;
 }
 
 export async function updateAdminProblem(
@@ -258,10 +514,7 @@ export async function updateAdminProblem(
 ): Promise<Problem> {
   const res = await fetch(`/api/admin/problems/${encodeURIComponent(id)}`, {
     method: 'PATCH',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
+    headers: buildAdminHeaders(token, {'Content-Type': 'application/json'}),
     body: JSON.stringify(patch),
   });
   if (!res.ok) {
@@ -277,10 +530,7 @@ export async function mergeAdminProblems(
 ): Promise<{mergedSourceId: string; targetProblem: Problem}> {
   const res = await fetch(`/api/admin/problems/${encodeURIComponent(sourceId)}/merge`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
+    headers: buildAdminHeaders(token, {'Content-Type': 'application/json'}),
     body: JSON.stringify({targetProblemId}),
   });
   if (!res.ok) {
@@ -295,7 +545,7 @@ export async function unmergeAdminProblem(
 ): Promise<{restoredProblem: Problem; parentId: string}> {
   const res = await fetch(`/api/admin/problems/${encodeURIComponent(childId)}/unmerge`, {
     method: 'POST',
-    headers: {Authorization: `Bearer ${token}`},
+    headers: buildAdminHeaders(token),
   });
   if (!res.ok) {
     throw await createApiError(res, 'Не удалось разъединить обращение');
@@ -310,10 +560,7 @@ export async function dismissDuplicatePair(
 ): Promise<{dismissed: boolean}> {
   const res = await fetch('/api/admin/duplicates/dismiss', {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
+    headers: buildAdminHeaders(token, {'Content-Type': 'application/json'}),
     body: JSON.stringify({problemAId, problemBId}),
   });
   if (!res.ok) {
